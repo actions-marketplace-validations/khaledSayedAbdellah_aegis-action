@@ -40,14 +40,15 @@ if [ -z "${AEGIS_SKIP_INSTALL:-}" ]; then
   # Retried: pub.dev can be briefly unreachable, or still publishing a
   # version that was just released.
   installed=1
-  for attempt in 1 2 3 4; do
+  for attempt in 1 2 3 4 5 6 7 8; do
     if [ -n "${AEGIS_VERSION:-}" ]; then
       "$dart" pub global activate aegis "$AEGIS_VERSION" && installed=0
     else
       "$dart" pub global activate aegis && installed=0
     fi
     [ "$installed" -eq 0 ] && break
-    [ "$attempt" -lt 4 ] && echo "Retrying in $((attempt * 20)) seconds." && sleep $((attempt * 20))
+    # About five minutes in all.
+    [ "$attempt" -lt 8 ] && echo "Retrying in 40 seconds." && sleep 40
   done
   echo "::endgroup::"
   if [ "$installed" -ne 0 ]; then
@@ -66,6 +67,16 @@ args=("$project" --format "$formats" --output "$out/aegis" --lang "${AEGIS_LANG:
 [ -n "${AEGIS_FAIL_ON:-}" ] && args+=(--fail-on "$AEGIS_FAIL_ON")
 [ -n "${AEGIS_MIN_SCORE:-}" ] && args+=(--min-score "$AEGIS_MIN_SCORE")
 [ -n "${AEGIS_BASELINE:-}" ] && args+=(--baseline "$AEGIS_BASELINE")
+if truthy "${AEGIS_CHANGED_ONLY:-false}"; then
+  if [ -n "${GITHUB_BASE_REF:-}" ]; then
+    # The pull request's base branch, so git can find where the branch started.
+    git -C "$project" fetch --no-tags --quiet origin \
+      "+refs/heads/$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF" || true
+    args+=(--changed-since "origin/$GITHUB_BASE_REF")
+  else
+    echo "::notice title=aegis::changed-only works on pull requests; this run lists every finding."
+  fi
+fi
 truthy "${AEGIS_STRICT:-false}" && args+=(--strict)
 truthy "${AEGIS_OFFLINE:-false}" && args+=(--offline)
 truthy "${AEGIS_PUB_GET:-true}" || args+=(--no-pub-get)
